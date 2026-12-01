@@ -21,14 +21,20 @@ const STACK_BY_EXT = {
   ".ts": "js",
   ".js": "js",
   ".mjs": "js",
+  ".mts": "js", // issue #416
+  ".cts": "js",
+  ".cjs": "js",
   ".vue": "web",
   ".svelte": "web",
   ".astro": "web",
   ".html": "web",
+  ".htm": "web", // issue #416
   ".xml": "xml",
   ".css": "css",
   ".scss": "css",
   ".less": "css",
+  ".pcss": "css", // issue #416: PostCSS, plain CSS syntax
+  ".postcss": "css",
 };
 
 const SKIP_DIRS = new Set([

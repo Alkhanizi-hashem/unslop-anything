@@ -4140,3 +4140,32 @@ test("status-dot reads effective declarations within one CSS rule", () => {
   assert.strictEqual(dots("<span style='color:red; width:6px; height:6px; border-radius:50%'></span>", "a.html"), 1);
   assert.strictEqual(dots(`<div style="color:red; width:8px;"></div>\n<span style='color:red; width:8px; height:8px;'></span>\n<span style='color:red; border-radius:50%;'></span>`, "a.html"), 0);
 });
+
+test("the detector reads .mts, .cts, .cjs, .htm, .pcss and .postcss files (issue #416)", () => {
+  const jsx = 'export const A = () => <div className="bg-gradient-to-r from-purple-500 to-pink-500" />;\n';
+  const html = '<div class="bg-gradient-to-r from-purple-500 to-pink-500">x</div>\n';
+  const css = ".hero { background: linear-gradient(90deg, #7c3aed, #db2777); }\n";
+  const cases = [
+    ["comp.mts", jsx],
+    ["comp.cts", jsx],
+    ["comp.cjs", jsx],
+    ["page.htm", html],
+    ["s.pcss", css],
+    ["s.postcss", css],
+  ];
+  for (const [file, src] of cases) {
+    assert.deepStrictEqual(scanSource(src, file).map((f) => f.rule), ["slop-gradient"], file);
+  }
+
+  // A directory scan picks the files up and counts them.
+  const os = require("os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-416-"));
+  try {
+    for (const [file, src] of cases) fs.writeFileSync(path.join(dir, file), src);
+    const { findings, filesScanned } = scan([dir]);
+    assert.strictEqual(filesScanned, cases.length);
+    assert.deepStrictEqual(findings.map((f) => path.basename(f.file)).sort(), cases.map(([file]) => file).sort());
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
