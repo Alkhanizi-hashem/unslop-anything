@@ -2287,13 +2287,19 @@ function formatText(result) {
     const files = new Set(findings.map((f) => f.file)).size;
     const parts = ["critical", "noticeable", "minor"].filter((s) => count(s)).map((s) => `${count(s)} ${s}`);
     out.push(`${findings.length} findings in ${files} of ${filesScanned} files (${parts.join(", ")})`);
+    // Each row starts with path:line, which terminals, editors and CI logs turn
+    // into a link to that line (issue #419). A blank line separates files.
+    const sorted = findings.slice().sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+    const longestLine = new Map();
+    for (const f of sorted) longestLine.set(f.file, Math.max(longestLine.get(f.file) || 0, String(f.line).length));
     let current = null;
-    for (const f of findings.slice().sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)) {
+    for (const f of sorted) {
       if (f.file !== current) {
         current = f.file;
-        out.push("", f.file);
+        out.push("");
       }
-      out.push(`  ${String(f.line).padStart(4)}  ${f.severity.padEnd(10)}  ${f.rule.padEnd(18)}  ${f.message}`);
+      const where = `${f.file}:${f.line}`.padEnd(f.file.length + 1 + longestLine.get(f.file));
+      out.push(`${where}  ${f.severity.padEnd(10)}  ${f.rule.padEnd(18)}  ${f.message}`);
     }
     out.push("", "Fixes: npx unslop-anything detect --list-rules");
   }

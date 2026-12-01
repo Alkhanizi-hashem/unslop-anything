@@ -4140,3 +4140,24 @@ test("status-dot reads effective declarations within one CSS rule", () => {
   assert.strictEqual(dots("<span style='color:red; width:6px; height:6px; border-radius:50%'></span>", "a.html"), 1);
   assert.strictEqual(dots(`<div style="color:red; width:8px;"></div>\n<span style='color:red; width:8px; height:8px;'></span>\n<span style='color:red; border-radius:50%;'></span>`, "a.html"), 0);
 });
+
+test("text output starts each finding with path:line so terminals link it (issue #419)", () => {
+  const log = console.log;
+  let out = "";
+  console.log = (s) => (out += s + "\n");
+  try {
+    assert.strictEqual(main([path.join(fixtures, "slop")]), 2);
+  } finally {
+    console.log = log;
+  }
+  const lines = out.split("\n");
+  const file = path.relative(process.cwd(), path.join(fixtures, "slop", "HomeScreen.tsx"));
+  const rows = lines.filter((l) => l.startsWith(`${file}:`) && /^\d+ /.test(l.slice(file.length + 1)));
+  assert.ok(rows.length > 0, out);
+  // The row still carries severity, rule and message after the location.
+  assert.match(rows[0], /:\d+ +(critical|noticeable|minor) +[a-z-]+ +\S/);
+  // No bare file-name header lines are left: every non-empty line between the
+  // summary and the footer is a finding.
+  const body = lines.slice(1, lines.findIndex((l) => l.startsWith("Fixes: ")));
+  assert.ok(body.filter(Boolean).every((l) => /^\S+:\d+ +(critical|noticeable|minor) /.test(l)), out);
+});
