@@ -2289,7 +2289,10 @@ function formatText(result) {
     out.push(`${findings.length} findings in ${files} of ${filesScanned} files (${parts.join(", ")})`);
     // Each row starts with path:line, which terminals, editors and CI logs turn
     // into a link to that line (issue #419). A blank line separates files.
-    const sorted = findings.slice().sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+    // The plain comparison breaks localeCompare ties (é vs e + U+0301 are distinct
+    // files on Linux), so one file's rows never interleave with another's.
+    const byName = (a, b) => a.file.localeCompare(b.file) || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
+    const sorted = findings.slice().sort((a, b) => byName(a, b) || a.line - b.line);
     const longestLine = new Map();
     for (const f of sorted) longestLine.set(f.file, Math.max(longestLine.get(f.file) || 0, String(f.line).length));
     let current = null;
