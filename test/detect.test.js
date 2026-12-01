@@ -4162,6 +4162,13 @@ test("the detector reads .mts, .cts, .cjs, .htm, .pcss and .postcss files (issue
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-416-"));
   try {
     for (const [file, src] of cases) fs.writeFileSync(path.join(dir, file), src);
+    // Declaration and minified files in the new module flavours stay skipped.
+    for (const file of ["types.d.mts", "types.d.cts", "vendor.min.cjs", "vendor.min.mjs"]) {
+      fs.writeFileSync(path.join(dir, file), jsx);
+    }
+    // An empty config here keeps a config in the working directory out of the scan.
+    fs.mkdirSync(path.join(dir, ".unslop-anything"));
+    fs.writeFileSync(path.join(dir, ".unslop-anything", "config.json"), "{}");
     const { findings, filesScanned } = scan([dir]);
     assert.strictEqual(filesScanned, cases.length);
     assert.deepStrictEqual(findings.map((f) => path.basename(f.file)).sort(), cases.map(([file]) => file).sort());

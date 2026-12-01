@@ -2190,7 +2190,7 @@ function walk(target, opts, out = []) {
     } else if (entry.isFile()) {
       if (!STACK_BY_EXT[path.extname(entry.name).toLowerCase()]) continue;
       if (!opts.includeTests && TEST_FILE.test(entry.name)) continue;
-      if (/\.(?:min|d)\.(?:js|ts)$/.test(entry.name)) continue;
+      if (/\.(?:min|d)\.[cm]?[jt]s$/.test(entry.name)) continue; // .d.mts, .min.cjs, ... too (issue #416)
       out.push(full);
     }
   }
