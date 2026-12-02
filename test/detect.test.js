@@ -1641,6 +1641,13 @@ test("hover-only does not combine classes from separate elements", () => {
   assert.deepStrictEqual(scanSource(src, "a.tsx", { kind: "mobile" }).map((f) => f.rule), []);
 });
 
+test("hover-only stays quiet when :hover sits inside @media (hover: hover) (issue #455)", () => {
+  const lines = (src) => scanSource(src, "a.css", { kind: "mobile" }).filter((f) => f.rule === "hover-only").map((f) => f.line);
+  assert.deepStrictEqual(lines("@media (hover: hover) {\n  .row:hover { color: blue; }\n}\n"), []);
+  assert.deepStrictEqual(lines("@media (hover:hover) {\n  .row:hover { color: blue; }\n}\n"), []);
+  assert.deepStrictEqual(lines(".row:hover { color: blue; }\n"), [1]);
+});
+
 test("--platform overrides the detected project kind", () => {
   const found = new Set(scan([path.join(fixtures, "slop", "web")], { platform: "mobile" }).findings.map((f) => f.rule));
   assert.ok(found.has("hover-only"));
