@@ -2440,9 +2440,13 @@ const rules = [
         return [m.index];
       }
       // Compose Material 2 passes the drawer as a Scaffold argument (issue #462).
+      let spent = 0;
       for (const m of matches(/\bScaffold\s*\(/g, code)) {
+        if (spent > SCAN_BUDGET) break;
         const open = m.index + m[0].length - 1;
-        const arg = /\bdrawerContent\s*=/.exec(code.slice(open, closeOf(code, open)));
+        const close = closeOf(code, open);
+        spent += close - open;
+        const arg = /\bdrawerContent\s*=/.exec(code.slice(open, close));
         if (arg) return [open + arg.index];
       }
       // Lucide calls the hamburger Menu (#518). "Menu" is also a plain word and a dropdown
