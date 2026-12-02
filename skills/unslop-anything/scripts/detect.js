@@ -3105,8 +3105,20 @@ const rules = [
       for (const m of matches(/<(FormControl|FormItem|Field\.Root)(?=[\s/>])/, code)) {
         const tagClose = tagEnd(code, m.index + m[0].length);
         if (tagClose === -1 || code[tagClose - 1] === "/") continue;
-        const close = code.indexOf(`</${m[1]}>`, tagClose + 1);
-        if (close !== -1 && /<(?:FormLabel|Field\.Label)(?=[\s/>])/.test(code.slice(tagClose, close))) wrapped.push([m.index, close]);
+        let depth = 1;
+        let close = -1;
+        for (const t of matches(new RegExp(`<(/?)${m[1].replace(".", "\\.")}(?=[\\s/>])`), code.slice(tagClose))) {
+          if (t[1]) {
+            if (--depth === 0) { close = tagClose + t.index; break; }
+          } else {
+            const end = tagEnd(code, tagClose + t.index + t[0].length);
+            if (end !== -1 && code[end - 1] !== "/") depth++;
+          }
+        }
+        if (close === -1) continue;
+        const body = code.slice(tagClose, close);
+        if (!/<(?:FormLabel|Field\.Label)(?=[\s/>])/.test(body)) continue;
+        if ([...matches(/<(?:input|textarea|Input|Textarea)(?=[\s/>])/, body)].length === 1) wrapped.push([m.index, close]);
       }
       const hits = [];
       const budget = { spent: 0 };
