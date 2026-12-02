@@ -5537,6 +5537,27 @@ test("the detector reads .mts, .cts, .cjs, .htm, .pcss and .postcss files (issue
   }
 });
 
+test("declaration and minified files stay skipped whatever the extension case (issue #416)", () => {
+  // The extension lookup lowercases the name, so the skip has to as well.
+  const jsx = 'export const A = () => <div className="bg-gradient-to-r from-purple-500 to-pink-500" />;\n';
+  const os = require("os");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "unslop-416-case-"));
+  try {
+    for (const file of ["vendor.MIN.JS", "lib.Min.Mjs", "types.D.TS", "types.d.MTS"]) {
+      fs.writeFileSync(path.join(dir, file), jsx);
+    }
+    // Quiet case next to it: an ordinary uppercase-extension file is still read.
+    fs.writeFileSync(path.join(dir, "Comp.JS"), jsx);
+    fs.mkdirSync(path.join(dir, ".unslop-anything"));
+    fs.writeFileSync(path.join(dir, ".unslop-anything", "config.json"), "{}");
+    const { findings, filesScanned } = scan([dir]);
+    assert.strictEqual(filesScanned, 1);
+    assert.deepStrictEqual(findings.map((f) => path.basename(f.file)), ["Comp.JS"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("text output starts each finding with path:line so terminals link it (issue #419)", () => {
   const log = console.log;
   let out = "";
