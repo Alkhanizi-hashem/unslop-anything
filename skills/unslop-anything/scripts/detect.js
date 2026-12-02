@@ -3069,10 +3069,11 @@ const rules = [
       }
       // Ranges wrapped in a <label>...</label> (or <Label>...</Label>) pair.
       const wrapped = [];
-      for (const m of matches(/<([lL]abel)\b[^<>]*>/, code)) {
-        const tag = m[0];
-        if (/\/\s*>$/.test(tag)) continue;
-        const close = code.indexOf(`</${m[1]}>`, m.index + tag.length);
+      // The opening tag is read to its real end, so `className={n < 1 ? ...}` does not cut it.
+      for (const m of matches(/<([lL]abel)(?=[\s/>])/, code)) {
+        const tagClose = tagEnd(code, m.index + m[0].length);
+        if (tagClose === -1 || code[tagClose - 1] === "/") continue;
+        const close = code.indexOf(`</${m[1]}>`, tagClose + 1);
         if (close !== -1) wrapped.push([m.index, close]);
       }
       const hits = [];
@@ -3085,7 +3086,8 @@ const rules = [
         if (!/[\s:]placeholder\s*=/.test(tag)) continue;
         if (/[\s:]aria-label\s*=|[\s:]aria-labelledby\s*=/.test(tag)) continue;
         // HeroUI and Mantine inputs render their own label from a label prop.
-        if (/^<[IT]/.test(tag) && /\slabel\s*=/.test(tag)) continue;
+        // Quoted values are blanked first, so placeholder="label=value" is not a label prop.
+        if (/^<[IT]/.test(tag) && /\slabel\s*=/.test(tag.replace(/"[^"]*"|'[^']*'/g, '""'))) continue;
         const type = /[\s:]type\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*"([^"]*)"\s*\}|\{\s*'([^']*)'\s*\})/.exec(tag);
         const typeVal = (type?.[1] ?? type?.[2] ?? type?.[3] ?? type?.[4] ?? "").toLowerCase();
         // Hidden and submit inputs need no label; a search input with

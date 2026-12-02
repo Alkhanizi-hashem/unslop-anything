@@ -2494,6 +2494,11 @@ test("placeholder-label checks shadcn/ui <Input> and <Textarea> (issue #495)", (
   assert.deepStrictEqual(rulesFor('<Label htmlFor="name">Name</Label>\n<Input id="email" placeholder="Email" />\n'), ["placeholder-label"]);
   // HeroUI / Mantine inputs carry their own label prop.
   assert.deepStrictEqual(rulesFor('<Input label="Email" placeholder="you@example.com" />\n'), []);
+  // "label=" inside another attribute's value is not a label prop.
+  assert.deepStrictEqual(rulesFor('<Input placeholder="Filter by label=value" />\n'), ["placeholder-label"]);
+  // A wrapping <Label> whose attributes hold a comparison still wraps the field.
+  assert.deepStrictEqual(rulesFor('<Label className={count < 1 ? "empty" : "filled"}>Email <Input placeholder="Email" /></Label>\n'), []);
+  assert.deepStrictEqual(rulesFor('<label className={count < 1 ? "empty" : "filled"}>Email <input placeholder="Email" /></label>\n'), []);
   // Other components whose names start the same way are not inputs.
   assert.deepStrictEqual(rulesFor('<InputGroup placeholder="Email" />\n<InputOTP placeholder="000000" />\n'), []);
 });
