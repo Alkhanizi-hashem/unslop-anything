@@ -3063,25 +3063,29 @@ const rules = [
       // Ids a <label for/htmlFor> in this file points to (static strings only).
       const labelledBy = new Set();
       const attrValue = (v) => v.replace(/^[{"'\s]+|[}"'\s]+$/g, "");
-      for (const m of matches(/<label\b[^<>]*?\s:?(?:htmlFor|for)\s*=\s*("[^"]+"|'[^']+'|\{[^{}]+\})/, code)) {
+      // shadcn/ui's <Label> renders a <label> (issue #495).
+      for (const m of matches(/<[lL]abel\b[^<>]*?\s:?(?:htmlFor|for)\s*=\s*("[^"]+"|'[^']+'|\{[^{}]+\})/, code)) {
         labelledBy.add(attrValue(m[1]));
       }
-      // Ranges wrapped in a <label>...</label> pair.
+      // Ranges wrapped in a <label>...</label> (or <Label>...</Label>) pair.
       const wrapped = [];
-      for (const m of matches(/<label\b[^<>]*>/, code)) {
+      for (const m of matches(/<([lL]abel)\b[^<>]*>/, code)) {
         const tag = m[0];
         if (/\/\s*>$/.test(tag)) continue;
-        const close = code.indexOf("</label>", m.index + tag.length);
+        const close = code.indexOf(`</${m[1]}>`, m.index + tag.length);
         if (close !== -1) wrapped.push([m.index, close]);
       }
       const hits = [];
       const budget = { spent: 0 };
-      for (const m of matches(/<(?:input|textarea)(?=[\s/>])/, code)) {
+      // shadcn/ui's <Input> and <Textarea> render a bare <input>/<textarea> (issue #495).
+      for (const m of matches(/<(?:input|textarea|Input|Textarea)(?=[\s/>])/, code)) {
         if (budget.spent > SCAN_BUDGET) break;
         const end = budgetedTagEnd(code, m.index, budget);
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         if (!/[\s:]placeholder\s*=/.test(tag)) continue;
         if (/[\s:]aria-label\s*=|[\s:]aria-labelledby\s*=/.test(tag)) continue;
+        // HeroUI and Mantine inputs render their own label from a label prop.
+        if (/^<[IT]/.test(tag) && /\slabel\s*=/.test(tag)) continue;
         const type = /[\s:]type\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*"([^"]*)"\s*\}|\{\s*'([^']*)'\s*\})/.exec(tag);
         const typeVal = (type?.[1] ?? type?.[2] ?? type?.[3] ?? type?.[4] ?? "").toLowerCase();
         // Hidden and submit inputs need no label; a search input with
