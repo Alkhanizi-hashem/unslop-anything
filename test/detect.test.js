@@ -2510,6 +2510,7 @@ test("placeholder-label checks shadcn/ui <Input> and <Textarea> (issue #495)", (
   assert.deepStrictEqual(rulesFor('<FormControl>\n  <FormLabel>Email</FormLabel>\n  <Input placeholder="you@example.com" />\n</FormControl>\n'), []);
   assert.deepStrictEqual(rulesFor('<Field.Root>\n  <Field.Label>Email</Field.Label>\n  <Input placeholder="you@example.com" />\n</Field.Root>\n'), []);
   assert.deepStrictEqual(rulesFor('<FormItem>\n  <FormControl>\n    <Input placeholder="Search" />\n  </FormControl>\n</FormItem>\n'), ["placeholder-label"]);
+  assert.deepStrictEqual(rulesFor('<FormControl>\n  <FormLabel>Email</FormLabel>\n  <Input placeholder="you@example.com" />\n  <input type="hidden" name="source" value="signup" />\n</FormControl>\n'), []);
   assert.deepStrictEqual(rulesFor('<FormControl>\n  <FormLabel>Email</FormLabel>\n  <Input placeholder="Email" />\n  <Input placeholder="Phone" />\n</FormControl>\n'), ["placeholder-label", "placeholder-label"]);
   assert.deepStrictEqual(rulesFor('<FormControl>\n  <FormLabel>Email</FormLabel>\n  <FormControl>\n    <Input placeholder="Search" />\n  </FormControl>\n  <Input placeholder="you@example.com" />\n</FormControl>\n'), ["placeholder-label", "placeholder-label"]);
   // Other components whose names start the same way are not inputs.

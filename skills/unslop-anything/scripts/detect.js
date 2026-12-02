@@ -3118,7 +3118,8 @@ const rules = [
         if (close === -1) continue;
         const body = code.slice(tagClose, close);
         if (!/<(?:FormLabel|Field\.Label)(?=[\s/>])/.test(body)) continue;
-        if ([...matches(/<(?:input|textarea|Input|Textarea)(?=[\s/>])/, body)].length === 1) wrapped.push([m.index, close]);
+        const fields = [...matches(/<(?:input|textarea|Input|Textarea)(?=[\s/>])/, body)].filter((f) => /[\s:]placeholder\s*=/.test(body.slice(f.index, tagEnd(body, f.index + f[0].length))));
+        if (fields.length === 1) wrapped.push([m.index, close]);
       }
       const hits = [];
       const budget = { spent: 0 };
