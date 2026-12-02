@@ -4654,6 +4654,32 @@ test("drawer-nav catches Compose Material 2 ModalDrawer (issue #339)", () => {
   assert.deepStrictEqual(drawerLines(importOnly), []);
 });
 
+test("drawer-nav catches Compose Material 2 Scaffold drawerContent, not topBar (issue #462)", () => {
+  const drawerLines = (src, file = "Drawer.kt") =>
+    scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+
+  const scaffold = [
+    "@Composable",
+    "fun Home() {",
+    '    Scaffold(drawerContent = { Text("Inbox") }) { padding -> Content(padding) }',
+    "}",
+  ].join("\n");
+  assert.deepStrictEqual(drawerLines(scaffold), [3]);
+
+  const multiline = [
+    "@Composable",
+    "fun Home() {",
+    "    Scaffold(",
+    '        topBar = { TopAppBar(title = { Text("Home") }) },',
+    '        drawerContent = { Text("Inbox") },',
+    "    ) { padding -> Content(padding) }",
+    "}",
+  ].join("\n");
+  assert.deepStrictEqual(drawerLines(multiline), [5]);
+
+  assert.deepStrictEqual(drawerLines(scaffold.replace("drawerContent", "topBar")), []);
+});
+
 test("drawer-nav catches Flutter CupertinoIcons.bars and line_horizontal_3 (issue #338)", () => {
   const drawerLines = (src, file = "home.dart") =>
     scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);

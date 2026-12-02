@@ -2439,6 +2439,12 @@ const rules = [
         if (/^(?:name|icon)=/.test(m[0]) && formField.test(ownerTagName(code, m.index) ?? "")) continue;
         return [m.index];
       }
+      // Compose Material 2 passes the drawer as a Scaffold argument (issue #462).
+      for (const m of matches(/\bScaffold\s*\(/g, code)) {
+        const open = m.index + m[0].length - 1;
+        const arg = /\bdrawerContent\s*=/.exec(code.slice(open, closeOf(code, open)));
+        if (arg) return [open + arg.index];
+      }
       // Lucide calls the hamburger Menu (#518). "Menu" is also a plain word and a dropdown
       // component (MUI, React Native Paper), so it only counts in a Lucide import, aliased or
       // not, as sparkle-icon does for Lucide's Stars.
