@@ -3102,6 +3102,12 @@ const rules = [
         const close = code.indexOf(`</${m[1]}>`, tagClose + 1);
         if (close !== -1) wrapped.push([m.index, close]);
       }
+      for (const m of matches(/<(FormControl|FormItem|Field\.Root)(?=[\s/>])/, code)) {
+        const tagClose = tagEnd(code, m.index + m[0].length);
+        if (tagClose === -1 || code[tagClose - 1] === "/") continue;
+        const close = code.indexOf(`</${m[1]}>`, tagClose + 1);
+        if (close !== -1 && /<(?:FormLabel|Field\.Label)(?=[\s/>])/.test(code.slice(tagClose, close))) wrapped.push([m.index, close]);
+      }
       const hits = [];
       const budget = { spent: 0 };
       // shadcn/ui's <Input> and <Textarea> render a bare <input>/<textarea> (issue #495).
