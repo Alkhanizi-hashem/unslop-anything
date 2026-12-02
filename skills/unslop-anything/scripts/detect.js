@@ -3213,7 +3213,22 @@ const rules = [
     message: "Button label that does not say what happens.",
     fix: "Use a verb and an object: \"Save address\", \"Send invoice\", \"Book table\".",
     find({ code }) {
-      const hits = [...matches(/(?:title|label|text)\s*[=:]\s*\{?\s*["'](?:Submit|Click here|Tap here)["']|>\s*(?:Submit|Click here|Tap here)\s*</i, code)].map((m) => m.index);
+      const hits = [...matches(/(?:title|label|text)\s*[=:]\s*\{?\s*["'](?:Submit|Click here|Tap here)["']/i, code)].map((m) => m.index);
+      // Element text counts only inside a button or link, so a "Submit" page
+      // heading or a <Text> outside a button stays quiet (issue #501), as the
+      // native branches below already do.
+      const buttonTag = /<(a|button|Link|NavLink|RouterLink|router-link|Pressable|Touchable\w*|[A-Za-z][\w.:-]*?(?:button|btn))(?=[\s/>])/gi;
+      for (const m of matches(/>\s*(?:Submit|Click here|Tap here)\s*</i, code)) {
+        const before = code.slice(0, m.index + 1);
+        const opens = [...matches(buttonTag, before)];
+        const enclosed = opens.some((t) => {
+          const close = tagEnd(code, t.index + t[0].length);
+          if (close === -1 || close > m.index || code[close - 1] === "/") return false;
+          const name = t[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          return !new RegExp(`</${name}\\s*>`, "i").test(code.slice(close, m.index));
+        });
+        if (enclosed) hits.push(m.index);
+      }
       // An <input type="submit|button"> carries its label in value=. The tag is read to
       // its real end, so `onClick={() => go()}` or `disabled={n > 0}` does not cut it, and
       // other attributes' quoted values (`title="type=submit"`) are left out.
