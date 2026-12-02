@@ -2382,7 +2382,7 @@ const rules = [
     find({ code, stack }) {
       if (stack === "swift") {
         if (macOnlySwift(code)) return [];
-        const hits = [...matches(/\.system\(\s*size:|\.custom\(\s*"[^"]*"\s*,\s*size:\s*[\d.]+\s*\)/, code)].map((m) => m.index);
+        const hits = [...matches(/\.system\(\s*size:|\.custom\(\s*"[^"]*"\s*,\s*(?:size:\s*[\d.]+\s*\)|fixedSize:)/, code)].map((m) => m.index);
         if (!/UIFontMetrics|adjustsFontForContentSizeCategory/.test(code)) {
           for (const m of matches(/UIFont\.(?:systemFont|boldSystemFont)\(\s*ofSize:|UIFont\(\s*name:/, code)) hits.push(m.index);
         }
