@@ -3224,8 +3224,21 @@ const rules = [
         const enclosed = opens.some((t) => {
           const close = tagEnd(code, t.index + t[0].length);
           if (close === -1 || close > m.index || code[close - 1] === "/") return false;
+          // Still open at the label? Count same-name tags by depth, so a nested
+          // <Pressable>...</Pressable> does not close the outer one. The text
+          // match starts at a ">", which may end a closing tag, so read through it.
           const name = t[1].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          return !new RegExp(`</${name}\\s*>`, "i").test(code.slice(close, m.index));
+          const segment = code.slice(close + 1, m.index + 1);
+          let depth = 1;
+          for (const tok of matches(new RegExp(`<(/?)${name}(?=[\\s/>])`, "i"), segment)) {
+            if (tok[1]) {
+              if (--depth === 0) return false;
+            } else {
+              const end = tagEnd(segment, tok.index + tok[0].length);
+              if (end !== -1 && segment[end - 1] !== "/") depth++;
+            }
+          }
+          return true;
         });
         if (enclosed) hits.push(m.index);
       }
