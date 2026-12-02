@@ -3707,6 +3707,14 @@ test("glass-everywhere counts a BackdropFilter and its ImageFilter.blur once (is
   );
 });
 
+test("glass-everywhere counts UIKit UIBlurEffect surfaces (issue #466)", () => {
+  const blur = (style) => `let v = UIVisualEffectView(effect: UIBlurEffect(style: .${style}))`;
+  const two = ["import UIKit", blur("systemMaterial"), blur("systemThinMaterial")].join("\n");
+  assert.deepStrictEqual(scanSource(two, "Blur.swift"), []);
+  const three = [two, blur("systemUltraThinMaterial")].join("\n");
+  assert.deepStrictEqual(scanSource(three, "Blur.swift").map((f) => f.rule), ["glass-everywhere"]);
+});
+
 test("tracked-caps-label catches leading-dot Tailwind tracking and rem letter-spacing", () => {
   assert.deepStrictEqual(
     scanSource('<p className="uppercase tracking-[.2em]">Features</p>', "Eyebrow.tsx").map((f) => f.rule),
