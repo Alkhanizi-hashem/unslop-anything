@@ -3276,6 +3276,7 @@ const rules = [
         const before = code.slice(0, m.index + 1);
         const opens = [...matches(buttonTag, before)];
         const enclosed = opens.some((t) => {
+          if (t[1] === "link") return false;
           const close = tagEnd(code, t.index + t[0].length);
           if (close === -1 || close > m.index || code[close - 1] === "/") return false;
           // Still open at the label? Count same-name tags by depth, so a nested

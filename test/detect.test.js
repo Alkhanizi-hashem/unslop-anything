@@ -761,6 +761,7 @@ test("vague-button leaves Submit in headings and plain text alone (issue #501)",
   assert.deepStrictEqual(rulesFor("<Text style={styles.title}>Submit</Text>\n", "mobile"), []);
   // A closed button before the heading does not enclose it.
   assert.deepStrictEqual(rulesFor('<button type="button">Send order</button>\n<h2>Submit</h2>\n'), []);
+  assert.deepStrictEqual(rulesFor('<head><link rel="stylesheet" href="a.css"></head>\n<h1>Submit</h1>\n'), []);
   // Text right after a closed button is outside it.
   assert.deepStrictEqual(rulesFor("<div><button>Save</button>Submit</div>\n"), []);
   // A nested button of the same kind does not close the outer one.
