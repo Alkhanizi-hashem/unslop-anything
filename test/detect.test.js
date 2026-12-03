@@ -1894,6 +1894,51 @@ test("img-no-alt ignores role=presentation and role=none", () => {
   assert.deepStrictEqual(rulesFor("<img src=\"k.png\" title='role=\"presentation\"' />\n"), ["img-no-alt"]);
 });
 
+test("img-no-alt ignores images named by aria-label or aria-labelledby, or hidden with aria-hidden (issue #585)", () => {
+  const rulesFor = (src, file = "Footer.tsx") =>
+    scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "img-no-alt").map((f) => f.line);
+
+  // Named images: JSX, plain HTML, Vue and Angular bindings.
+  for (const src of [
+    '<img src={logoUrl} aria-label="Acme" />\n',
+    "<img src={logoUrl} aria-label='Acme' />\n",
+    "<img src={logoUrl} aria-label={t(\"logo\")} />\n",
+    '<img src={logoUrl} aria-labelledby="logo-caption" />\n',
+    '<img src="/logo.svg" aria-label=Acme>\n',
+  ]) {
+    assert.deepStrictEqual(rulesFor(src), [], src);
+  }
+  assert.deepStrictEqual(rulesFor('<template>\n  <img :src="logo" :aria-label="brand" />\n</template>\n', "Logo.vue"), []);
+  assert.deepStrictEqual(rulesFor('<template>\n  <img :src="logo" v-bind:aria-labelledby="captionId" />\n</template>\n', "Logo.vue"), []);
+  assert.deepStrictEqual(rulesFor('<img [src]="logo" [attr.aria-label]="brand" />\n', "logo.component.html"), []);
+
+  // Hidden images.
+  for (const src of [
+    '<img src="/divider.svg" aria-hidden="true" />\n',
+    "<img src=\"/divider.svg\" aria-hidden='true' />\n",
+    '<img src="/divider.svg" aria-hidden={true} />\n',
+    '<img src="/divider.svg" aria-hidden />\n',
+    '<img src="/divider.svg" aria-hidden>\n',
+  ]) {
+    assert.deepStrictEqual(rulesFor(src), [], src);
+  }
+  assert.deepStrictEqual(rulesFor('<template>\n  <img src="/divider.svg" :aria-hidden="true" />\n</template>\n', "Divider.vue"), []);
+
+  // Near misses still need alt text.
+  for (const src of [
+    '<img src={logoUrl} aria-label="" />\n',
+    '<img src={logoUrl} aria-label={""} />\n',
+    '<img src="/divider.svg" aria-hidden="false" />\n',
+    '<img src="/divider.svg" aria-hidden={false} />\n',
+    '<img src="/divider.svg" aria-hidden={isDecorative} />\n',
+    '<img src={logoUrl} data-aria-label="Acme" />\n',
+    '<img src={logoUrl} title="aria-label" />\n',
+    '<img src={logoUrl} title="aria-hidden" />\n',
+  ]) {
+    assert.deepStrictEqual(rulesFor(src), [1], src);
+  }
+});
+
 test("clickable-div flags a href-less anchor with onClick", () => {
   const findingsFor = (src) => scanSource(src, "a.tsx");
   const src = [

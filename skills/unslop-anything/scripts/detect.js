@@ -3416,7 +3416,23 @@ const rules = [
           /^\s*(?:"\s*(?:presentation|none)\s*"|'\s*(?:presentation|none)\s*'|\{\s*["'`]\s*(?:presentation|none)\s*["'`]\s*\}|(?:presentation|none))\s*$/i.test(
             roleAttr[1],
           );
-        if (!hasAlt && !decorative) hits.push(m.index);
+        // axe's image-alt also passes an image named by a non-empty aria-label
+        // or by aria-labelledby, and skips one hidden with aria-hidden="true",
+        // which screen readers never reach (#585). Vue (:, v-bind:) and Angular
+        // ([attr.]) bindings count; a bare aria-hidden is true in JSX.
+        const ariaAttr = (name) =>
+          new RegExp(
+            `(?<=\\s)(?::|v-bind:|\\[attr\\.)?${name}\\]?(?![\\w-])(?:\\s*=\\s*("[^"]*"|'[^']*'|\\{[^}]*\\}|[^\\s/>"'{=]+))?`,
+            "i",
+          ).exec(tag);
+        const unwrap = (value) => value.trim().replace(/^\{\s*([\s\S]*?)\s*\}$/, "$1").replace(/^(["'`])([\s\S]*)\1$/, "$2").trim();
+        const labelled = ["aria-label", "aria-labelledby"].some((name) => {
+          const attr = ariaAttr(name);
+          return attr?.[1] !== undefined && unwrap(attr[1]) !== "";
+        });
+        const hiddenAttr = ariaAttr("aria-hidden");
+        const hidden = hiddenAttr !== null && (hiddenAttr[1] === undefined || /^true$/i.test(unwrap(hiddenAttr[1])));
+        if (!hasAlt && !decorative && !labelled && !hidden) hits.push(m.index);
       }
       return hits;
     },
