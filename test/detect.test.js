@@ -5169,6 +5169,37 @@ test("drawer-nav catches @expo/vector-icons bars icon name (issue #337)", () => 
   assert.deepStrictEqual(drawerLines('<FontAwesome name="bars-progress" size={24} />\n'), []);
 });
 
+test("drawer-nav catches Font Awesome's faBars object and fa-bars class (issue #557)", () => {
+  const drawerLines = (src, kind = "mobile") =>
+    scanSource(src, "Header.tsx", { kind }).filter((f) => f.rule === "drawer-nav").map((f) => f.line);
+
+  // The icon object, reported once per file at its first use.
+  assert.deepStrictEqual(
+    drawerLines('import { faBars } from "@fortawesome/free-solid-svg-icons";\n<FontAwesomeIcon icon={faBars} />\n'),
+    [1],
+  );
+  assert.deepStrictEqual(drawerLines("<FontAwesomeIcon icon={faBars} />\n"), [1]);
+
+  // The class, beside any style class.
+  for (const cls of ["fa-solid fa-bars", "fas fa-bars", "fa-bars fa-lg", "fa-regular fa-bars"]) {
+    assert.deepStrictEqual(drawerLines(`<i className="${cls}" />\n`), [1], cls);
+  }
+
+  // Longer names are other icons.
+  for (const src of [
+    "<FontAwesomeIcon icon={faBarsProgress} />\n",
+    "<FontAwesomeIcon icon={faBarsStaggered} />\n",
+    '<i className="fa-solid fa-bars-progress" />\n',
+    '<i className="fa-solid fa-bars-staggered" />\n',
+  ]) {
+    assert.deepStrictEqual(drawerLines(src), [], src);
+  }
+
+  // The rule stays mobile and universal only.
+  assert.deepStrictEqual(drawerLines("<FontAwesomeIcon icon={faBars} />\n", "web"), []);
+  assert.deepStrictEqual(drawerLines('<i className="fa-solid fa-bars" />\n', "web"), []);
+});
+
 test("sparkle-icon catches Material Design Icons' creation icon (issue #357)", () => {
   const sparkleLines = (src, file, kind) =>
     scanSource(src, file, { kind }).filter((f) => f.rule === "sparkle-icon").map((f) => f.line);
