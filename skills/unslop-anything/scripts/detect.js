@@ -3072,13 +3072,10 @@ const rules = [
       // variant names do not match.
       const zero = (v) => /^["'`]?-?(?:0+(?:\.0*)?|\.0+)(?:px|%|r?em|vh|vw)?["'`]?$/.test(v);
       const offset = (v) => v !== undefined && v !== "" && !zero(v);
-      for (const m of matches(/<(?:motion|m)\.\w+\b/, code)) {
-        const expressions = [];
-        tagEnd(code, m.index + m[0].length, (a, b) => expressions.push([a, b]));
-        const initial = expressions.find(([a]) => /(?:^|\s)initial\s*=\s*$/.test(code.slice(m.index, a - 1)));
-        if (!initial || expressions.some(([a]) => /(?:^|\s)exit\s*=\s*$/.test(code.slice(m.index, a - 1)))) continue;
-        const object = code.slice(initial[0], initial[1]).trim();
-        if (!object.startsWith("{") || !object.endsWith("}")) continue;
+      // An initial-state object literal that starts hidden and moved away.
+      const entranceObject = (text) => {
+        const object = text.trim();
+        if (!object.startsWith("{") || !object.endsWith("}")) return false;
         // Split on top-level commas only, so a nested transition: { y: 0 }
         // neither hides the entrance nor supplies its values.
         const props = {};
@@ -3104,7 +3101,29 @@ const rules = [
           const colon = pair.indexOf(":");
           if (colon > 0) props[pair.slice(0, colon).trim().replace(/^["'`]|["'`]$/g, "")] = pair.slice(colon + 1).trim();
         }
-        if (props.opacity !== undefined && zero(props.opacity) && (offset(props.x) || offset(props.y))) add(m.index);
+        return props.opacity !== undefined && zero(props.opacity) && (offset(props.x) || offset(props.y));
+      };
+      for (const m of matches(/<(?:motion|m)\.\w+\b/, code)) {
+        const expressions = [];
+        tagEnd(code, m.index + m[0].length, (a, b) => expressions.push([a, b]));
+        const initial = expressions.find(([a]) => /(?:^|\s)initial\s*=\s*$/.test(code.slice(m.index, a - 1)));
+        if (!initial || expressions.some(([a]) => /(?:^|\s)exit\s*=\s*$/.test(code.slice(m.index, a - 1)))) continue;
+        if (entranceObject(code.slice(initial[0], initial[1]))) add(m.index);
+      }
+      // Vue's @vueuse/motion (#587): a v-motion directive whose :initial (or
+      // v-bind:initial) object is an entrance as above, or a v-motion-slide-*
+      // preset. Fade and pop presets do not move the block, so they do not
+      // count. Only a real attribute of its tag counts.
+      for (const m of matches(/(?<![\w:.-])v-motion(?:-slide-[\w-]+)?(?![\w-])/, code)) {
+        const start = element(m.index);
+        if (start === m.index || !isOwnTagAttribute(code, start + 1, m.index)) continue;
+        if (m[0] !== "v-motion") {
+          add(m.index);
+          continue;
+        }
+        const tag = code.slice(start, tags.find(([a]) => a === start)[1]);
+        const initial = /(?<=\s)(?::|v-bind:)initial\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(tag);
+        if (initial && entranceObject(initial[1] ?? initial[2])) add(m.index);
       }
       // AOS: data-aos="fade-*" or data-aos="slide-*", quoted, in braces, or
       // unquoted as HTML allows (data-aos=fade-up). Only a real attribute of

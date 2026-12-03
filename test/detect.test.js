@@ -6032,6 +6032,58 @@ test("entrance-everywhere reads data-aos as a whole attribute name", () => {
   assert.deepStrictEqual(entrances(braced, "a.tsx"), [1]);
 });
 
+test("entrance-everywhere reads Vue's v-motion from @vueuse/motion (issue #587)", () => {
+  const entrances = (sections, file = "Home.vue") =>
+    scanSource(`<template>\n${sections.map((s) => `  ${s}`).join("\n")}\n</template>\n`, file, { kind: "web" })
+      .filter((f) => f.rule === "entrance-everywhere")
+      .map((f) => f.line);
+  const three = (s) => [s, s, s];
+
+  // v-motion with an initial state that fades and moves in, reported once at the first.
+  for (const s of [
+    '<section v-motion :initial="{ opacity: 0, y: 40 }" :enter="{ opacity: 1, y: 0 }">a</section>',
+    '<section v-motion="fadeUp" :initial="{ opacity: 0, x: -20 }" :enter="{ opacity: 1, x: 0 }">a</section>',
+    "<section v-motion v-bind:initial=\"{ opacity: 0, y: '2rem' }\" :enter=\"{ opacity: 1, y: 0 }\">a</section>",
+    '<section :initial="{ opacity: 0, y: 40 }" v-motion :enter="{ opacity: 1, y: 0 }">a</section>',
+  ]) {
+    assert.deepStrictEqual(entrances(three(s)), [2], s);
+  }
+  // Slide presets.
+  for (const s of [
+    "<section v-motion-slide-bottom>a</section>",
+    "<section v-motion-slide-visible-once-bottom>a</section>",
+    '<section class="py-8" v-motion-slide-left>a</section>',
+  ]) {
+    assert.deepStrictEqual(entrances(three(s)), [2], s);
+  }
+  // Mixed forms count together.
+  assert.deepStrictEqual(
+    entrances([
+      "<section v-motion-slide-top>a</section>",
+      '<section v-motion :initial="{ opacity: 0, y: 40 }">b</section>',
+      '<section data-aos="fade-up">c</section>',
+    ]),
+    [2],
+  );
+
+  // Near misses stay quiet.
+  for (const s of [
+    '<section v-motion :initial="{ opacity: 0 }" :enter="{ opacity: 1 }">a</section>',
+    '<section v-motion :initial="{ opacity: 0, y: 0 }">a</section>',
+    '<section v-motion :initial="{ opacity: 0, transition: { y: 40 } }">a</section>',
+    '<section :initial="{ opacity: 0, y: 40 }">a</section>',
+    "<section v-motion-fade>a</section>",
+    "<section v-motion-pop>a</section>",
+    '<section title="v-motion-slide-bottom">a</section>',
+  ]) {
+    assert.deepStrictEqual(entrances(three(s)), [], s);
+  }
+  assert.deepStrictEqual(
+    entrances(["<section v-motion-slide-bottom>a</section>", "<section v-motion-slide-bottom>b</section>"]),
+    [],
+  );
+});
+
 test("icon-tile catches Jetpack Compose tinted rounded-square icons", () => {
   const boxFlagged = scanSource(
     `@Composable
