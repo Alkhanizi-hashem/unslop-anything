@@ -1972,7 +1972,9 @@ const rules = [
       const add = (name, index) => {
         const family = name.trim().replace(/^(["'])(.*)\1$/, "$2").trim().toLowerCase();
         if (!family || /^var\(|^(?:-apple-system|blinkmacsystemfont|system-ui|ui-[a-z-]+|serif|sans-serif|monospace|cursive|fantasy|math|emoji|inherit|initial|unset|revert|revert-layer)$/.test(family)) return;
-        if (family === "inter" || family === "inter var") inter.push(index);
+        // Inter var, Inter Variable (@fontsource-variable/inter) and
+        // InterVariable (Inter 4) name the same variable font (#575).
+        if (/^inter(?: var| ?variable)?$/.test(family)) inter.push(index);
         else others.add(family);
       };
       for (const m of matches(/\bimport\s*\{([^}]*)\}\s*from\s*["']next\/font\/google["']/, code)) {
@@ -3895,7 +3897,9 @@ function projectKind(dir, kindCache) {
       }
     })();
     const has = (re) => deps.some((d) => re.test(d));
-    const mobile = has(/^(?:react-native|expo|@capacitor\/|@ionic\/|nativescript|@nativescript\/)/);
+    // Match "expo" / "react-native" exactly or as a prefix with "-" (#565), so
+    // exponential-backoff and export-to-csv don't make a website a phone app.
+    const mobile = has(/^(?:react-native(?:-|$)|expo(?:-|$)|@capacitor\/|@ionic\/|nativescript|@nativescript\/)/);
     const universal = has(/^(?:react-native-web|@expo\/metro-runtime)$/);
     const web = has(/^(?:react-dom|next|vue|nuxt|svelte|@sveltejs\/kit|astro|@angular\/core|solid-js|@remix-run\/.+|vite|preact|gatsby)$/);
     kind = mobile ? (universal ? "universal" : "mobile") : web ? "web" : "unknown";

@@ -5813,6 +5813,21 @@ test("default-font counts a --font-* custom property as a second family (issue #
   assert.deepStrictEqual(rulesFor(":root { --font-size-base: 16px; --font-weight-bold: 700; --font-line-tight: 1.25; }\nbody { font-family: Inter, sans-serif; }\n", "a.css").length, 1);
 });
 
+test("default-font counts Inter Variable and InterVariable as Inter (issue #575)", () => {
+  const linesFor = (src, file) => scanSource(src, file).filter((f) => f.rule === "default-font").map((f) => f.line);
+  // The repro from the issue: one font, reported once on the first Inter.
+  assert.deepStrictEqual(linesFor('@import "@fontsource-variable/inter";\nbody { font-family: "Inter Variable", sans-serif; }\n', "global.css"), [1]);
+  assert.deepStrictEqual(linesFor(":root { font-family: InterVariable, sans-serif; }\n", "global.css"), [1]);
+  // Quoted or not, any letter case, in --font-* and fontFamily.
+  assert.deepStrictEqual(linesFor("body { font-family: inter variable, sans-serif; }\n", "a.css"), [1]);
+  assert.deepStrictEqual(linesFor("body { font-family: 'INTERVARIABLE'; }\n", "a.css"), [1]);
+  assert.deepStrictEqual(linesFor(':root {\n  --font-sans: "Inter Variable", sans-serif;\n}\nbody { font-family: var(--font-sans); }\n', "a.css"), [2]);
+  assert.deepStrictEqual(linesFor('const s = { fontFamily: "InterVariable, sans-serif" };\n', "a.tsx"), [1]);
+  // Near misses: a different family, and a real pairing.
+  assert.deepStrictEqual(linesFor('body { font-family: "Inter Tight", sans-serif; }\n', "a.css"), []);
+  assert.deepStrictEqual(linesFor('body { font-family: "Inter Variable", sans-serif; }\nh1 { font-family: "Fraunces", serif; }\n', "a.css"), []);
+});
+
 test("default-font stays quiet on pairings, lookalikes and native code", () => {
   const rulesFor = (src, file) => scanSource(src, file).map((f) => f.rule).filter((r) => r === "default-font");
   // Inter next to a second family is a real pairing.
