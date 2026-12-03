@@ -2587,7 +2587,8 @@ const rules = [
     find({ code }) {
       if (/hover:\s*hover/.test(code)) return [];
       // Issue #515: also Vue @mouseenter, Svelte on:mouseenter / onmouseenter, Angular (mouseenter).
-      const found = [...matches(/\bonHoverIn\b|\bon[Mm]ouse(?:[Ee]nter|[Oo]ver)\b|[@:]mouse(?:enter|over)\b|\(mouse(?:enter|over)\)|:hover\b/, code)].map((m) => m.index);
+      // Issue #562: and their Pointer Events twins, onPointerEnter, @pointerenter, (pointerover) and so on.
+      const found = [...matches(/\bonHoverIn\b|\bon(?:[Mm]ouse|[Pp]ointer)(?:[Ee]nter|[Oo]ver)\b|[@:](?:mouse|pointer)(?:enter|over)\b|\((?:mouse|pointer)(?:enter|over)\)|:hover\b/, code)].map((m) => m.index);
       const hidden = /(?:^|\s)(?:opacity-0|hidden|invisible)(?=\s|$)/;
       const revealed = /(?:^|\s)(?:(?:group|peer)-)?hover(?:\/[\w-]+)?:(?:opacity-100|block|flex|visible)(?=\s|$)/;
       for (const m of matches(/\b(?:className|class)\s*=\s*(?:"([^"]*)"|'([^']*)')/, code)) {

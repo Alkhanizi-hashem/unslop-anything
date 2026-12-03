@@ -6416,6 +6416,30 @@ test("hover-only catches Vue, Svelte and Angular mouseenter handlers (issue #515
   assert.deepStrictEqual(lines('<div @mouseenter="show = true">?</div>\n', "Tip.vue", "web"), []);
 });
 
+test("hover-only catches pointerenter and pointerover handlers (issue #562)", () => {
+  const lines = (src, file, kind = "mobile") => scanSource(src, file, { kind }).filter((f) => f.rule === "hover-only").map((f) => f.line);
+  for (const [src, file] of [
+    ["<Pressable onPointerEnter={() => setShow(true)}>?</Pressable>\n", "Tip.tsx"],
+    ["<Pressable onPointerOver={() => setShow(true)}>?</Pressable>\n", "Tip.tsx"],
+    ['<div @pointerenter="show = true">?</div>\n', "Tip.vue"],
+    ['<div @pointerover="show = true">?</div>\n', "Tip.vue"],
+    ['<div v-on:pointerenter="show = true">?</div>\n', "Tip.vue"],
+    ["<div on:pointerenter={open}>?</div>\n", "Tip.svelte"],
+    ["<div onpointerenter={open}>?</div>\n", "Tip.svelte"],
+    ["<div onpointerover={open}>?</div>\n", "Tip.svelte"],
+    ['<div (pointerenter)="show = true">?</div>\n', "tip.component.html"],
+    ['<div (pointerover)="show = true">?</div>\n', "tip.component.html"],
+  ]) assert.deepStrictEqual(lines(src, file), [1], src);
+  for (const [src, file] of [
+    ["<Pressable onPointerDown={press}>?</Pressable>\n", "Tip.tsx"],
+    ["<Pressable onPointerUp={press}>?</Pressable>\n", "Tip.tsx"],
+    ["<Pressable onPointerLeave={() => setShow(false)}>?</Pressable>\n", "Tip.tsx"],
+    ['<div @pointerdown="show = true">?</div>\n', "Tip.vue"],
+    ['<style>@media (hover: hover) { a:hover { color: red } }</style><div @pointerenter="x">?</div>\n', "Tip.vue"],
+  ]) assert.deepStrictEqual(lines(src, file), [], src);
+  assert.deepStrictEqual(lines("<Pressable onPointerEnter={() => setShow(true)}>?</Pressable>\n", "Tip.tsx", "web"), []);
+});
+
 test("zoom-disabled reads user-scalable=false and any letter case (issue #514)", () => {
   // Issue #514: browsers read any user-scalable keyword but yes as no, and viewport keys and values ignore case.
   const lines = (content) =>
