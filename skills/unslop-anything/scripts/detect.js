@@ -1972,7 +1972,9 @@ const rules = [
       const add = (name, index) => {
         const family = name.trim().replace(/^(["'])(.*)\1$/, "$2").trim().toLowerCase();
         if (!family || /^var\(|^(?:-apple-system|blinkmacsystemfont|system-ui|ui-[a-z-]+|serif|sans-serif|monospace|cursive|fantasy|math|emoji|inherit|initial|unset|revert|revert-layer)$/.test(family)) return;
-        if (family === "inter" || family === "inter var") inter.push(index);
+        // Inter var, Inter Variable (@fontsource-variable/inter) and
+        // InterVariable (Inter 4) name the same variable font (#575).
+        if (/^inter(?: var| ?variable)?$/.test(family)) inter.push(index);
         else others.add(family);
       };
       for (const m of matches(/\bimport\s*\{([^}]*)\}\s*from\s*["']next\/font\/google["']/, code)) {
