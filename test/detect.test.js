@@ -1476,6 +1476,51 @@ test("welcome-back stays quiet for non-names, self-introductions and log calls (
   assert.deepStrictEqual(scanSource("<h1>Hi, {name}</h1>\n", "a.tsx").map((f) => f.rule), ["welcome-back"]);
 });
 
+test("welcome-back catches a plain Welcome with a name and greetings without a comma (issue #568)", () => {
+  const lines = (src, file = "Home.tsx") =>
+    scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "welcome-back").map((f) => f.line);
+
+  // "Welcome, {name}" in every name form the comma branch accepts.
+  for (const [src, file] of [
+    ["<h1>Welcome, {user.firstName}!</h1>\n", "Home.tsx"],
+    ["<h1>{`Welcome, ${user.name}`}</h1>\n", "Home.tsx"],
+    ['Text("Welcome, \\(user.name)")\n', "HomeView.swift"],
+    ['Text("Welcome, $name")\n', "Home.kt"],
+    ['val greeting = String.format("Welcome, %1$s", name)\n', "Home.kt"],
+    ["<h1>Welcome, <%= user.name %></h1>\n", "home.html.erb"],
+    ["<h1>Welcome, Sarah!</h1>\n", "Home.tsx"],
+    ["<h1>Welcome, Mary Jane</h1>\n", "Home.tsx"],
+  ]) {
+    assert.deepStrictEqual(lines(src, file), [1], src);
+  }
+
+  // No comma: only an interpolated name counts, with or without a trailing emoji.
+  for (const [src, file] of [
+    ["<h1>Hi {user.firstName} 👋</h1>\n", "Home.tsx"],
+    ["<h1>{`Hey ${name}`}</h1>\n", "Home.tsx"],
+    ['Text("Hello \\(user.name)")\n', "HomeView.swift"],
+    ["<h1>Welcome {user.firstName}</h1>\n", "Home.tsx"],
+    ['Text("Hi $name 👋🏽")\n', "Home.kt"],
+    ["Text('Hey $name!')\n", "home.dart"],
+  ]) {
+    assert.deepStrictEqual(lines(src, file), [1], src);
+  }
+
+  // Near misses stay quiet.
+  for (const src of [
+    "<h1>Welcome to Acme</h1>\n",
+    "<h1>Welcome, everyone!</h1>\n",
+    "<p>Welcome, {count} new members joined</p>\n",
+    "<h1>Hi there</h1>\n",
+    "<p>Hello world</p>\n",
+    "<p>Hi Sarah</p>\n",
+    'console.log(`Welcome, ${user.name}`);\n',
+    'console.log(`Hi ${user.name}`);\n',
+  ]) {
+    assert.deepStrictEqual(lines(src), [], src);
+  }
+});
+
 test("XML ignore comments work", () => {
   const src = '<resources>\n  <!-- unslop-anything-ignore template-theme -->\n  <color name="purple_500">#6200EE</color>\n</resources>\n';
   assert.deepStrictEqual(scanSource(src, "colors.xml"), []);
