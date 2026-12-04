@@ -3219,14 +3219,18 @@ const rules = [
       // v-bind:initial) object is an entrance as above, or a v-motion-slide-*
       // preset. Fade and pop presets do not move the block, so they do not
       // count. Only a real attribute of its tag counts.
+      let spent = 0;
       for (const m of matches(/(?<![\w:.-])v-motion(?:-slide-[\w-]+)?(?![\w-])/, code)) {
+        if (spent > SCAN_BUDGET) break;
         const start = element(m.index);
+        spent += m.index - start;
         if (start === m.index || !isOwnTagAttribute(code, start + 1, m.index)) continue;
         if (m[0] !== "v-motion") {
           add(m.index);
           continue;
         }
         const tag = code.slice(start, tags.find(([a]) => a === start)[1]);
+        spent += tag.length;
         const initial = /(?<=\s)(?::|v-bind:)initial\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(tag);
         if (initial && entranceObject(initial[1] ?? initial[2])) add(m.index);
       }
