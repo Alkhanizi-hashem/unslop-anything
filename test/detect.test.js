@@ -6669,6 +6669,22 @@ test("decorative-pulse and reduced-motion leave shadcn/ui's Skeleton alone (issu
   assert.deepStrictEqual(rules('<Skeleton className="animate-ping" />\n', "a.tsx"), ["decorative-pulse", "reduced-motion"]);
 });
 
+test("slop-gradient catches SwiftUI's color .gradient property (issue #559)", () => {
+  const lines = (src, file = "Card.swift") => scanSource(src, file).filter((f) => f.rule === "slop-gradient").map((f) => f.line);
+  assert.deepStrictEqual(lines("RoundedRectangle(cornerRadius: 16)\n  .fill(Color.purple.gradient)\n"), [2]);
+  assert.deepStrictEqual(lines('Button("Start") {}\n  .background(.indigo.gradient)\n'), [2]);
+  assert.deepStrictEqual(lines("Circle().fill(.pink.gradient)\n"), [1]);
+  // Other colors, the accent color and an asset color stay quiet.
+  assert.deepStrictEqual(lines("Circle().fill(.blue.gradient)\nCircle().fill(Color.gray.gradient)\n"), []);
+  assert.deepStrictEqual(lines('Circle().fill(Color.accentColor.gradient)\nCircle().fill(Color("Brand").gradient)\n'), []);
+  // A property that only starts with a slop name is another color.
+  assert.deepStrictEqual(lines("Circle().fill(Color.purpleBrand.gradient)\n"), []);
+  // Icon, logo and brand files stay quiet, as for the other gradients.
+  assert.deepStrictEqual(lines("Circle().fill(Color.purple.gradient)\n", "AppIcon.swift"), []);
+  // Only Swift has this property.
+  assert.deepStrictEqual(lines("final a = Colors.purple.gradient;\n", "card.dart"), []);
+});
+
 test("slop-gradient catches Flutter SweepGradient and SwiftUI EllipticalGradient (issue #467)", () => {
   const lines = (src, file) => scanSource(src, file).filter((f) => f.rule === "slop-gradient").map((f) => f.line);
   assert.deepStrictEqual(

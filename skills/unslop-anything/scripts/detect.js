@@ -2037,6 +2037,13 @@ const rules = [
         if (spent > SCAN_BUDGET) break;
         if ([...hexColors(stops, stack), ...cssFunctionColors(stops), ...flutterColors(stops), ...swiftRgbColors(stops), ...composeColors(stops)].some(isSlopHue) || SLOP_COLOR_NAME.test(stops)) hits.push(m.index);
       }
+      // SwiftUI's shortest gradient (iOS 16+) is a color's .gradient property:
+      // .fill(Color.purple.gradient) or .background(.indigo.gradient) (#559).
+      // The color must be a whole slop name, so .blue.gradient,
+      // Color.accentColor.gradient and Color("Brand").gradient stay quiet.
+      if (/\.swift$/i.test(file)) {
+        for (const m of matches(/(?<![\w.])(?:Color)?\.(?:purple|indigo|violet|pink|magenta|fuchsia)\.gradient\b/, code)) hits.push(m.index);
+      }
       // Tailwind: bg-gradient-to-r from-violet-600 to-fuchsia-500, and v4's bare bg-radial / bg-conic.
       for (const m of matches(/["'`][^"'`\n]*\bbg-(?:(?:gradient|linear)-|(?:radial|conic)(?=[-/!\s"'`]))[^"'`\n]*["'`]/, code)) {
         // The stops may sit in another string of the same cn(...) / clsx(...) call.
