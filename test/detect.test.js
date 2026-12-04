@@ -7121,3 +7121,17 @@ test("invented-stat reads android:text in Android layout XML, not preview text o
   assert.deepStrictEqual(lines('<TextView android:layout_width="100dp" />\n', "res/layout/a.xml"), []);
   assert.deepStrictEqual(lines('<resources>\n    <string name="uptime">98%</string>\n</resources>\n', "res/values/strings.xml"), []);
 });
+
+test("tracked-caps-label reads quoted attribute values in table header selectors (issue #626)", () => {
+  const lines = (selector) =>
+    scanSource(`${selector} {\n  text-transform: uppercase;\n  letter-spacing: 0.1em;\n}\n`, "a.css")
+      .filter((f) => f.rule === "tracked-caps-label")
+      .map((f) => f.line);
+  for (const q of ['"', "'"]) {
+    // A `)` or `]` inside quotes does not end the group, so the quoted thead or th is not the selector's.
+    assert.deepStrictEqual(lines(`.eyebrow:not([data-x=${q}) thead${q}])`), [2], q);
+    assert.deepStrictEqual(lines(`.eyebrow[title=${q}a] th${q}]`), [2], q);
+  }
+  // A space inside quotes does not split the compound selector: this one is still a th.
+  assert.deepStrictEqual(lines('th[title="a] b"]'), []);
+});
