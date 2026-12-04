@@ -929,6 +929,18 @@ test("vague-button catches SwiftUI trailing-closure Button { ... } label: { ... 
   assert.deepStrictEqual(lines('Button("Save") { label("Submit") }\n'), []);
 });
 
+test("vague-button reads a UIKit setTitle label (issue #567)", () => {
+  const lines = (src) => scanSource(src, "CheckoutViewController.swift", { kind: "mobile" }).filter((f) => f.rule === "vague-button").map((f) => f.line);
+  assert.deepStrictEqual(lines('override func viewDidLoad() {\n  submitButton.setTitle("Submit", for: .normal)\n}\n'), [2]);
+  assert.deepStrictEqual(lines('button.setTitle("Click here", for: .normal)\n'), [1]);
+  assert.deepStrictEqual(lines('button.setTitle("Tap here", for: [])\n'), [1]);
+  assert.deepStrictEqual(lines('button.setTitle("SUBMIT", for: .highlighted)\n'), [1]);
+  // A specific label, a localized string and a variable stay quiet.
+  assert.deepStrictEqual(lines('button.setTitle("Submit order", for: .normal)\n'), []);
+  assert.deepStrictEqual(lines('button.setTitle(NSLocalizedString("submit", comment: ""), for: .normal)\n'), []);
+  assert.deepStrictEqual(lines("button.setTitle(title, for: .normal)\n"), []);
+});
+
 test("vague-button reads the value of a submit or button input (issue #145)", () => {
   const lines = (src, file = "form.html") => scanSource(src, file).filter((f) => f.rule === "vague-button").map((f) => f.line);
   assert.deepStrictEqual(lines('<form>\n  <input type="submit" value="Submit">\n</form>\n'), [2]);
@@ -1347,6 +1359,48 @@ test("gradient-text flags text brushes only, not gradient backgrounds (issue #66
   assert.deepStrictEqual(scanSource(spanStyle, "a.kt").map((f) => f.rule), ["gradient-text"]);
   const copied = "Text(\"Hi\", style = MaterialTheme.typography.headlineLarge.copy(brush = Brush.linearGradient(listOf(Color.Red, Color.Blue))))\n";
   assert.deepStrictEqual(scanSource(copied, "a.kt").map((f) => f.rule), ["gradient-text"]);
+});
+
+test("gradient-text flags a text brush kept in a val (issue #577)", () => {
+  const declared = "val gradient = Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF0891B2)))\n";
+  const byName = "Text(\"Hello\", style = TextStyle(brush = gradient))\n";
+  assert.deepStrictEqual(scanSource(declared + byName, "Hero.kt", { kind: "mobile" }).map((f) => f.rule), ["gradient-text"]);
+  const remembered = "val gradient = remember { Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF0891B2))) }\n";
+  assert.deepStrictEqual(scanSource(remembered + byName, "Hero.kt", { kind: "mobile" }).map((f) => f.rule), ["gradient-text"]);
+  const copied = "Text(\"Hi\", style = headline.copy(brush = gradient))\n";
+  assert.deepStrictEqual(scanSource(declared + copied, "Hero.kt", { kind: "mobile" }).map((f) => f.rule), ["gradient-text"]);
+  // Quiet: a gradient background with the same val, a solid brush, and no matching val.
+  const background = "Box(Modifier.background(brush = gradient))\n";
+  assert.deepStrictEqual(scanSource(declared + background, "Hero.kt", { kind: "mobile" }), []);
+  const solid = "val solid = SolidColor(Color.Blue)\nText(\"Hello\", style = TextStyle(brush = solid))\n";
+  assert.deepStrictEqual(scanSource(solid, "Hero.kt", { kind: "mobile" }), []);
+  assert.deepStrictEqual(scanSource(byName, "Hero.kt", { kind: "mobile" }), []);
+});
+
+test("gradient-text resolves typed brush declarations in their lexical scope", () => {
+  const source = `fun gradientTitle() {
+  val gradient: Brush = Brush.linearGradient(listOf(Color.Red, Color.Blue))
+  Text("Gradient", style = TextStyle(brush = gradient))
+}
+fun solidTitle() {
+  val gradient: Brush = SolidColor(Color.Blue)
+  Text("Solid", style = TextStyle(brush = gradient))
+}
+`;
+  assert.deepStrictEqual(scanSource(source, "Hero.kt", { kind: "mobile" }).map((f) => f.rule), ["gradient-text"]);
+});
+
+test("gradient-text respects a shadowed brush within and after its block", () => {
+  const source = `fun title() {
+  val gradient = remember { Brush.linearGradient(listOf(Color.Red, Color.Blue)) }
+  run {
+    val gradient: Brush = SolidColor(Color.Blue)
+    Text("Solid", style = TextStyle(brush = gradient))
+  }
+  Text("Gradient", style = TextStyle(brush = gradient))
+}
+`;
+  assert.deepStrictEqual(scanSource(source, "Hero.kt", { kind: "mobile" }).map((f) => f.line), [7]);
 });
 
 test("gradient-text detects JavaScript background clip properties (issue #576)", () => {
@@ -3515,6 +3569,25 @@ test("hover-scale flags a standalone translate lift, not zero, downward, x-only,
   assert.deepStrictEqual(rulesFor(".card { translate: 0 -4px; }\n"), []);
 });
 
+test("hover-scale reads :hover in a selector list or before :not() (issue #581)", () => {
+  const rulesFor = (src) => scanSource(src, "cards.css", { kind: "web" }).map((f) => f.rule);
+  const lines = (src) => scanSource(src, "cards.css", { kind: "web" }).filter((f) => f.rule === "hover-scale").map((f) => f.line);
+  // Issue #581: the repro.
+  assert.deepStrictEqual(lines(".card:hover,\n.card:focus-within {\n  transform: translateY(-4px);\n}\n"), [1]);
+  assert.deepStrictEqual(lines(".card:hover:not(.is-disabled) {\n  transform: scale(1.05);\n}\n"), [1]);
+  assert.deepStrictEqual(lines(".card:hover {\n  transform: translateY(-4px);\n}\n"), [1]);
+  // Further pseudo-classes on the same element, and the scale and translate properties.
+  assert.deepStrictEqual(rulesFor(".card:hover:is(.is-active) {\n  transform: scale(1.05);\n}\n"), ["hover-scale"]);
+  assert.deepStrictEqual(rulesFor(".card:hover:focus-visible {\n  transform: translateY(-4px);\n}\n"), ["hover-scale"]);
+  assert.deepStrictEqual(rulesFor(".card:hover:not(.is-disabled) {\n  scale: 1.05;\n}\n"), ["hover-scale"]);
+  assert.deepStrictEqual(rulesFor(".card:hover, .card:focus-within {\n  translate: 0 -4px;\n}\n"), ["hover-scale"]);
+  // Near misses stay quiet: a descendant after :hover, a sub-threshold scale in a list, and a :not() guard with no lift.
+  assert.deepStrictEqual(rulesFor(".card:hover img { transform: scale(1.1); }\n"), []);
+  assert.deepStrictEqual(rulesFor(".card:hover, .card:focus-within { transform: scale(1.01); }\n"), []);
+  assert.deepStrictEqual(rulesFor(".card:hover:not(.x) { color: red; }\n"), []);
+  assert.deepStrictEqual(scanSource("<p>Use :hover, then</p>\n<style>.a { transform: translateY(-4px) }</style>\n", "Card.vue", { kind: "web" }).filter((f) => f.rule === "hover-scale"), []);
+});
+
 test("hover-scale flags Framer Motion whileHover scale and lift (issue #196)", () => {
   const rulesFor = (src, file = "Card.tsx") => scanSource(src, file).map((f) => f.rule);
   // Repro: Card.tsx
@@ -4252,6 +4325,23 @@ Widget quiet2() => Text('FAQ');`,
     ).filter((f) => f.rule === "tracked-caps-label"),
     [],
   );
+});
+
+test("tracked-caps-label checks SwiftUI kerning, tracking and the spacing threshold (issue #571)", () => {
+  const findings = (...modifiers) => scanSource(
+    ['Text("Overview")', ...modifiers.map((modifier) => `    ${modifier}`)].join("\n"),
+    "Section.swift",
+    { kind: "mobile" },
+  ).filter((f) => f.rule === "tracked-caps-label").map((f) => f.line);
+
+  const uppercase = ".textCase(.uppercase)";
+  for (const spacing of [".kerning(1.5)", ".tracking(2)"]) {
+    assert.deepStrictEqual(findings(uppercase, spacing), [2], spacing);
+    assert.deepStrictEqual(findings(spacing, uppercase), [3], spacing);
+  }
+  assert.deepStrictEqual(findings(uppercase, ".kerning(0.5)"), []);
+  assert.deepStrictEqual(findings(uppercase, ".tracking(0.8)"), []);
+  assert.deepStrictEqual(findings(".kerning(2)"), []);
 });
 
 test("tracked-caps-label leaves table header cells alone (issue #500)", () => {
@@ -6123,6 +6213,25 @@ test("default-font counts Inter Variable and InterVariable as Inter (issue #575)
   // Near misses: a different family, and a real pairing.
   assert.deepStrictEqual(linesFor('body { font-family: "Inter Tight", sans-serif; }\n', "a.css"), []);
   assert.deepStrictEqual(linesFor('body { font-family: "Inter Variable", sans-serif; }\nh1 { font-family: "Fraunces", serif; }\n', "a.css"), []);
+});
+
+test("default-font reads the families in a Tailwind v3 fontFamily object (issue #564)", () => {
+  const linesFor = (src, file) => scanSource(src, file).filter((f) => f.rule === "default-font").map((f) => f.line);
+  // The families sit on line 7 of this config.
+  const config = (families) => `const defaultTheme = require("tailwindcss/defaultTheme");\n\nmodule.exports = {\n  theme: {\n    extend: {\n      fontFamily: {\n${families}      },\n    },\n  },\n};\n`;
+  // The repro from the issue, the string form, and the Tailwind docs spelling.
+  assert.deepStrictEqual(linesFor(config('        sans: ["Inter", ...defaultTheme.fontFamily.sans],\n'), "tailwind.config.js"), [7]);
+  assert.deepStrictEqual(linesFor(config('        sans: "Inter, sans-serif",\n'), "tailwind.config.js"), [7]);
+  assert.deepStrictEqual(linesFor(config("        sans: ['\"Inter var\"', ...defaultTheme.fontFamily.sans],\n"), "tailwind.config.js"), [7]);
+  // The [families, { fontFeatureSettings }] tuple: the settings object is not a family.
+  assert.deepStrictEqual(linesFor(config("        sans: [[\"Inter\", \"sans-serif\"], { fontFeatureSettings: '\"cv11\"' }],\n"), "tailwind.config.js"), [7]);
+  // A quoted key, as in a config written like JSON.
+  assert.deepStrictEqual(linesFor('module.exports = {\n  theme: {\n    "fontFamily": {\n      "sans": ["Inter"],\n    },\n  },\n};\n', "tailwind.config.js"), [4]);
+  // A second key with another family is a pairing.
+  assert.deepStrictEqual(linesFor(config('        sans: ["Inter", ...defaultTheme.fontFamily.sans],\n        display: ["Fraunces", "serif"],\n'), "tailwind.config.js"), []);
+  // Near misses: another sans family, and a mono family with no sans key.
+  assert.deepStrictEqual(linesFor(config('        sans: ["Geist", ...defaultTheme.fontFamily.sans],\n'), "tailwind.config.js"), []);
+  assert.deepStrictEqual(linesFor(config('        mono: ["JetBrains Mono"],\n'), "tailwind.config.js"), []);
 });
 
 test("default-font stays quiet on pairings, lookalikes and native code", () => {
