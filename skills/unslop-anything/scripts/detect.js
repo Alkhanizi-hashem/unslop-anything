@@ -3967,6 +3967,12 @@ const rules = [
         const labelEnd = closeOf(code, labelOpen);
         if (hasVagueLabel(code.slice(labelOpen, labelEnd))) hits.push(m.index);
       }
+      // UIKit (#567): button.setTitle("Submit", for: .normal) is only ever a
+      // button title. As with Button("..."), only a whole vague string counts,
+      // so "Submit order", NSLocalizedString(...) or a variable stays quiet.
+      for (const m of matches(/\bsetTitle\s*\(\s*"([^"\\]*)"\s*,\s*for\s*:/, code)) {
+        if (isVagueText(m[1])) hits.push(m.index);
+      }
       // Repeated vague link labels (issue #407): a row of "Learn more" /
       // "Read more" links says nothing about where each one goes (WCAG 2.4.4,
       // Link Purpose). One on its own under a clear heading is fine, so the

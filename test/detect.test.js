@@ -929,6 +929,18 @@ test("vague-button catches SwiftUI trailing-closure Button { ... } label: { ... 
   assert.deepStrictEqual(lines('Button("Save") { label("Submit") }\n'), []);
 });
 
+test("vague-button reads a UIKit setTitle label (issue #567)", () => {
+  const lines = (src) => scanSource(src, "CheckoutViewController.swift", { kind: "mobile" }).filter((f) => f.rule === "vague-button").map((f) => f.line);
+  assert.deepStrictEqual(lines('override func viewDidLoad() {\n  submitButton.setTitle("Submit", for: .normal)\n}\n'), [2]);
+  assert.deepStrictEqual(lines('button.setTitle("Click here", for: .normal)\n'), [1]);
+  assert.deepStrictEqual(lines('button.setTitle("Tap here", for: [])\n'), [1]);
+  assert.deepStrictEqual(lines('button.setTitle("SUBMIT", for: .highlighted)\n'), [1]);
+  // A specific label, a localized string and a variable stay quiet.
+  assert.deepStrictEqual(lines('button.setTitle("Submit order", for: .normal)\n'), []);
+  assert.deepStrictEqual(lines('button.setTitle(NSLocalizedString("submit", comment: ""), for: .normal)\n'), []);
+  assert.deepStrictEqual(lines("button.setTitle(title, for: .normal)\n"), []);
+});
+
 test("vague-button reads the value of a submit or button input (issue #145)", () => {
   const lines = (src, file = "form.html") => scanSource(src, file).filter((f) => f.rule === "vague-button").map((f) => f.line);
   assert.deepStrictEqual(lines('<form>\n  <input type="submit" value="Submit">\n</form>\n'), [2]);
