@@ -1464,6 +1464,26 @@ function isTextBrush(code, index) {
   return false;
 }
 
+function hasGradientBindingAt(code, variable, index) {
+  const declaration = new RegExp(
+    `\\bval\\s+${variable}(?:\\s*:\\s*[^=\\n]{1,100})?\\s*=\\s*(?:remember\\s*\\{\\s*)?Brush\\.\\w+Gradient\\b`,
+    "g",
+  );
+  const beforeUse = code.slice(0, index);
+  for (const match of matches(declaration, beforeUse)) {
+    let from = match.index + match[0].length;
+    if (code[from] === "(") from = closeOf(code, from);
+    if (/remember\s*\{/.test(match[0])) {
+      while (/\s/.test(code[from] || "")) from++;
+      if (code[from] === "}") from++;
+    }
+    const region = bindingRegion(code.slice(from), variable);
+    const use = index - from;
+    if (use >= 0 && use < region.length && region.slice(use, use + variable.length) === variable) return true;
+  }
+  return false;
+}
+
 // Match messages inside log calls or error constructors still open at `index`.
 // Issue #473: a returned or rejected Error can carry an internal message too. Issue #457: Kotlin throw has no "new"; Timber is Android's logger.
 // A closed call leaves any following UI copy visible to the rule.
@@ -1513,6 +1533,22 @@ function closeOf(text, open) {
   return end < 0 ? text.length : end;
 }
 
+// `text` with every nested { ... } blanked (newlines kept), so a scan of an
+// object body sees only its top-level keys.
+function topLevelOnly(text) {
+  const parts = [];
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== "{") continue;
+    const end = closeOf(text, i);
+    parts.push(text.slice(from, i), text.slice(i, end).replace(/[^\n]/g, " "));
+    from = end;
+    i = end - 1;
+  }
+  parts.push(text.slice(from));
+  return parts.join("");
+}
+
 function callEnd(text, open, from = open) {
   const end = closeIndex(text, open, true);
   if (end >= 0) return end;
@@ -1542,7 +1578,7 @@ function bindingRegion(rest, variable) {
   const blockEndOf = (brace) => closeAt.get(brace) ?? region.length;
 
   const events = [];
-  const write = new RegExp(`(?<![\\w$.])(?:(const|let|var|val)\\s+)?${variable}\\s*=(?![=>])`, "g");
+  const write = new RegExp(`(?<![\\w$.])(?:(const|let|var|val)\\s+)?${variable}(?:\\s*:\\s*[^=;\\n]{1,100})?\\s*=(?![=>])`, "g");
   for (const m of matches(write, region)) {
     events.push({ index: m.index, declares: Boolean(m[1]), shadows: null });
   }
@@ -2075,6 +2111,23 @@ const rules = [
       for (const m of matches(/brush\s*=\s*Brush\.\w+Gradient/, code)) {
         if (isTextBrush(code, m.index)) hits.push(m.index);
       }
+      // Issue #577: a gradient brush kept in a val (often inside remember { }) and passed by name.
+      const gradientVals = [...matches(/\bval\s+(\w+)(?:\s*:\s*[^=\n]{1,100})?\s*=\s*(?:remember\s*\{\s*)?Brush\.\w+Gradient\b/, code)];
+      const declared = new Map();
+      let next = 0;
+      let spent = 0;
+      for (const m of matches(/brush\s*=\s*(\w+)(?![\w.(])/, code)) {
+        for (; next < gradientVals.length && gradientVals[next].index < m.index; next++) {
+          const name = gradientVals[next][1];
+          declared.set(name, (declared.get(name) ?? 0) + 1);
+        }
+        const count = declared.get(m[1]);
+        if (!count) continue;
+        spent += count * code.length;
+        if (spent > SCAN_BUDGET) break;
+        const variableAt = m.index + m[0].lastIndexOf(m[1]);
+        if (isTextBrush(code, m.index) && hasGradientBindingAt(code, m[1], variableAt)) hits.push(m.index);
+      }
       return hits;
     },
   },
@@ -2143,6 +2196,18 @@ const rules = [
       // size, weight and similar tokens (--font-size-base: 16px) (#477).
       for (const m of matches(/(?<![\w-])--font-(?!family\s*:)(?![\w-]*?\b(?:size|weight|style|leading|line|spacing|scale|variant|stretch)\b[\w-]*\s*:)[\w-]*\s*:\s*(?![\d.])("[^"\n]*"|'[^'\n]*'|[^,;{}"'<>]*)/, code)) add(m[1].replace(/!\s*important\s*$/i, "").replace(/\s+/g, " "), m.index);
       for (const m of matches(/\bfontFamily\s*:\s*\[?\s*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`\n]*)`)/, code)) add((m[1] ?? m[2] ?? m[3]).split(",")[0], m.index);
+      // Tailwind v3 keeps the families in an object: fontFamily: { sans: ["Inter",
+      // ...defaultTheme.fontFamily.sans] }. The first family of each top-level key
+      // counts, as --font-sans does in v4. A nested { fontFeatureSettings } is
+      // not a key of its own (#564). The key may be quoted: "fontFamily": { ... }.
+      let objectEnd = 0;
+      for (const m of matches(/(?<![\w$])(["']?)fontFamily\1\s*:\s*\{/, code)) {
+        if (m.index < objectEnd) continue;
+        const open = m.index + m[0].length - 1;
+        objectEnd = closeOf(code, open);
+        const body = topLevelOnly(code.slice(open + 1, objectEnd - 1));
+        for (const k of body.matchAll(/(?<![\w$.-])(["']?)[\w$-]+\1\s*:\s*(?:\[\s*)*(?:"([^"\n]*)"|'([^'\n]*)'|`([^`\n]*)`)/g)) add((k[2] ?? k[3] ?? k[4]).split(",")[0], open + 1 + k.index);
+      }
       return inter.length && !others.size ? [Math.min(...inter)] : [];
     },
   },
@@ -3157,7 +3222,7 @@ const rules = [
     find({ code }) {
       // `group-hover/card:` is a Tailwind named group (3.2 and later, #287).
       // `-translate-y-0` moves by zero, so only `0.5` and up count as a lift (#322).
-      return [...matches(/\b(?:group-hover(?:\/[\w-]+)?|hover):(?:-translate-y-(?:0\.\d*[1-9]|[1-9]|px|\[[^\]]+\])|translate-y-\[-[^\]]+\]|scale-1(?:0[2-9]|[1-9]\d)\b|scale-\[(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)\])|(?:&?:hover\s*|["']&?:hover["']\s*:\s*)\{[^}]{0,1500}?transform:[^;}]{0,200}?\b(?:scale(?:3d)?\(\s*(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)\b|translateY\(\s*-\s*(?:\d*\.)?\d+|translate(?:3d)?\((?:[^,;()]|\([^()]*\))+,\s*-\s*(?:\d*\.)?\d+)|:hover\s*\{[^}]{0,1500}?(?<![\w-])scale\s*:\s*(?:1\.0[2-9]\d*|1\.[1-9]\d*)\b|:hover\s*\{[^}]{0,1500}?(?<![\w-])translate\s*:\s*(?:[^\s;}()]|\([^()]*\))+\s+-\s*(?:\d*\.)?\d+|\bwhileHover=\{\s*\{[^}]{0,1000}?\b(?:scale\s*:\s*(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)|y\s*:\s*-\s*(?:\d*\.)?\d+)\b/, code)].map((m) => m.index);
+      return [...matches(/\b(?:group-hover(?:\/[\w-]+)?|hover):(?:-translate-y-(?:0\.\d*[1-9]|[1-9]|px|\[[^\]]+\])|translate-y-\[-[^\]]+\]|scale-1(?:0[2-9]|[1-9]\d)\b|scale-\[(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)\])|(?:&?:hover(?::[\w-]+(?:\([^()]{0,200}\))?){0,8}(?:\s*,[^{};<]{1,300})?\s*|["']&?:hover["']\s*:\s*)\{[^}]{0,1500}?transform:[^;}]{0,200}?\b(?:scale(?:3d)?\(\s*(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)\b|translateY\(\s*-\s*(?:\d*\.)?\d+|translate(?:3d)?\((?:[^,;()]|\([^()]*\))+,\s*-\s*(?:\d*\.)?\d+)|:hover(?::[\w-]+(?:\([^()]{0,200}\))?){0,8}(?:\s*,[^{};<]{1,300})?\s*\{[^}]{0,1500}?(?<![\w-])scale\s*:\s*(?:1\.0[2-9]\d*|1\.[1-9]\d*)\b|:hover(?::[\w-]+(?:\([^()]{0,200}\))?){0,8}(?:\s*,[^{};<]{1,300})?\s*\{[^}]{0,1500}?(?<![\w-])translate\s*:\s*(?:[^\s;}()]|\([^()]*\))+\s+-\s*(?:\d*\.)?\d+|\bwhileHover=\{\s*\{[^}]{0,1000}?\b(?:scale\s*:\s*(?:1\.(?:0[2-9]\d*|[1-9]\d*)|[2-9]\d*(?:\.\d+)?)|y\s*:\s*-\s*(?:\d*\.)?\d+)\b/, code)].map((m) => m.index);
     },
   },
   {
