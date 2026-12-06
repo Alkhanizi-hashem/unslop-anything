@@ -620,6 +620,32 @@ test("buzzword-copy flags every form of unleash and elevate your (issue #785)", 
   assert.deepStrictEqual(buzz("const { unleashed } = state;\nconst cfg = { unleashing: true };\n", "flags.ts"), []);
 });
 
+test("buzzword-copy flags every form of harness, streamline, transform and boost in their phrases (issue #821)", () => {
+  const buzz = (src, file = "Hero.tsx") => scanSource(src, file).filter((f) => f.rule === "buzzword-copy").map((f) => f.line);
+  const hero = [
+    "<p>Harnessing the power of data for your team</p>",
+    "<p>It harnesses the power of AI.</p>",
+    "<p>We harnessed the power of the cloud.</p>",
+    "<p>Streamlines your onboarding</p>",
+    "<p>We streamlined your billing.</p>",
+    "<p>Streamlining your workflow</p>",
+    "<p>Transforms the way you work</p>",
+    "<p>It transformed the way you shop.</p>",
+    "<p>Transforming the way you plan</p>",
+    "<p>Boosting your productivity every day</p>",
+    "<p>It boosts your productivity.</p>",
+    "<p>We boosted your productivity.</p>",
+  ].join("\n") + "\n";
+  assert.deepStrictEqual(buzz(hero), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  // The base forms keep working.
+  assert.deepStrictEqual(
+    buzz("<p>Harness the power of data</p>\n<p>Streamline your onboarding</p>\n<p>Transform the way you work</p>\n<p>Boost your productivity</p>\n"),
+    [1, 2, 3, 4],
+  );
+  // Near misses stay quiet.
+  assert.deepStrictEqual(buzz("<p>A streamlined checkout</p>\n<p>We transformed the data</p>\n<p>Harnessing solar power</p>\n"), []);
+});
+
 test("buzzword-copy skips all-in-one inside identifiers, not copy (issue #475)", () => {
   // Issue #475: all-in-one in a URL slug, a class name, an i18n key or a CSS
   // selector is an identifier, never copy shown to a user.
