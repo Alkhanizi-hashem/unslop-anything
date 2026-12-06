@@ -5441,10 +5441,11 @@ const rules = [
     message: "Hard-coded statistic in the interface.",
     fix: "Compute it from real data, or mark it as placeholder content. Stat tiles with invented numbers mislead users.",
     find({ code, stack }) {
-      // A number with %, k, M or + shown as text: JSX text, Text("..."), or a
+      // A number with %, k, M, B or + shown as text: JSX text, Text("..."), or a
       // value/stat field in a data literal. Widths and other style values are not text.
       // Issue #641: allow currency prefixes ($, €, £, or escaped \$ in Kotlin/Dart).
-      const stat = String.raw`(?:[$€£]|\\\$|[+↑↓])?\d{1,3}(?:[.,]\d{1,3})*\s*(?:%|[kKM]\+?|\+)`;
+      // Issue #825: B for billions counts like M ("1.2B", "$4.5B", "10B+").
+      const stat = String.raw`(?:[$€£]|\\\$|[+↑↓])?\d{1,3}(?:[.,]\d{1,3})*\s*(?:%|[kKMB]\+?|\+)`;
       // Issue #586: in Android XML only android:text is shown text; a >98%< match
       // would also read strings.xml values, and tools:text is preview-only.
       if (stack === "xml") {
