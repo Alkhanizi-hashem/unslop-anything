@@ -2392,7 +2392,16 @@ function glowLayers(list, stack) {
 
 function isGlowValue(value, stack) {
   if (!value) return false;
-  if (/black|gray|grey|shadow|\.primary\b|label|0x[0-9a-f]{2}000000|#000(?:000)?(?:[0-9a-f]{2})?\b|#000[0-9a-f]\b|rgba?\([\s_]*0(?:[\s_]*,[\s_]*|[\s_]+)0(?:[\s_]*,[\s_]*|[\s_]+)0/i.test(value)) return false;
+  // Issue #977: the neutral names describe the color, not its alpha, so the
+  // arguments of withOpacity(...), withValues(...) and withAlpha(...) are
+  // blanked first: Colors.purple.withOpacity(shadowOpacity) is still purple.
+  let colorOnly = value;
+  for (const m of matches(/\.with(?:Opacity|Values|Alpha)\s*\(/, value)) {
+    const open = m.index + m[0].length - 1;
+    const close = closeOf(value, open);
+    colorOnly = colorOnly.slice(0, open + 1) + " ".repeat(Math.max(0, close - open - 2)) + colorOnly.slice(close - 1);
+  }
+  if (/black|gray|grey|shadow|\.primary\b|label|0x[0-9a-f]{2}000000|#000(?:000)?(?:[0-9a-f]{2})?\b|#000[0-9a-f]\b|rgba?\([\s_]*0(?:[\s_]*,[\s_]*|[\s_]+)0(?:[\s_]*,[\s_]*|[\s_]+)0/i.test(colorOnly)) return false;
   const named = /(?:\.|Colors\.|Color\.|\b)(?:system)?(?:(?:purple|deepPurple|indigo|violet|pink|magenta|fuchsia|lightBlue|blue|cyan|teal|mint|sky)(?:Accent)?|accentColor|accent)\b/i.test(value.replace(/\b(?:red|green|blue|alpha)\s*[:=]/g, ""));
   const hex = hexColors(value, stack).some(isSaturated);
   const rgbRe = /rgba?\([\s_]*(\d+(?:\.\d+)?)(%?)(?:[\s_]*,[\s_]*|[\s_]+)(\d+(?:\.\d+)?)(%?)(?:[\s_]*,[\s_]*|[\s_]+)(\d+(?:\.\d+)?)(%?)/g;

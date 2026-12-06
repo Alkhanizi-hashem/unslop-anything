@@ -7376,6 +7376,22 @@ test("glow-shadow flags Flutter text Shadow(color: ...), not neutral ones (issue
   assert.deepStrictEqual(glowLines("const s = BoxShadow(color: Colors.black54, blurRadius: 4);\n"), []);
 });
 
+test("glow-shadow reads the color, not a shadow-named alpha argument (issue #977)", () => {
+  const glowLines = (src) => scanSource(src, "lib/glow.dart", { kind: "mobile" }).filter((f) => f.rule === "glow-shadow").map((f) => f.line);
+  for (const src of [
+    "BoxShadow(color: Colors.purple.withOpacity(shadowOpacity), blurRadius: 24)\n",
+    "BoxShadow(color: Colors.purple.withValues(alpha: shadowAlpha), blurRadius: 24)\n",
+    "BoxShadow(color: Colors.purple.withAlpha(shadowAlpha), blurRadius: 24)\n",
+    "BoxShadow(color: Colors.purple.withOpacity(0.6), blurRadius: 24)\n",
+  ]) assert.deepStrictEqual(glowLines(src), [1], src);
+  for (const src of [
+    "BoxShadow(color: Colors.black.withOpacity(shadowOpacity), blurRadius: 24)\n",
+    "BoxShadow(color: Colors.grey.withOpacity(shadowOpacity), blurRadius: 24)\n",
+    "BoxShadow(color: Theme.of(context).shadowColor, blurRadius: 24)\n",
+    "BoxShadow(color: Theme.of(context).shadowColor.withOpacity(0.2), blurRadius: 24)\n",
+  ]) assert.deepStrictEqual(glowLines(src), [], src);
+});
+
 test("glow-shadow catches Flutter accent colors and lightBlue swatches (issue #835)", () => {
   const glowLines = (src) => scanSource(src, "lib/pro_card.dart", { kind: "mobile" }).filter((f) => f.rule === "glow-shadow").map((f) => f.line);
   for (const src of [
