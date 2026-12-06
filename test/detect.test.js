@@ -8430,6 +8430,21 @@ test("unvirtualized-list leaves a loop inside a Compose callback alone (issue #7
   assert.deepStrictEqual(lines(column('    val hint = "("\n    downloads.forEach { DownloadRow(it) }\n')), [1]);
 });
 
+test("unvirtualized-list catches repeat() in a scrolling Column (issue #748)", () => {
+  const lines = (src) => scanSource(src, "OrdersScreen.kt").filter((f) => f.rule === "unvirtualized-list").map((f) => f.line);
+  const scrolling = (body) => `Column(modifier = Modifier.verticalScroll(rememberScrollState())) {\n${body}}\n`;
+  // repeat builds every row up front, like forEach
+  assert.deepStrictEqual(lines(scrolling("    repeat(50) { index -> OrderRow(orders[index]) }\n")), [1]);
+  assert.deepStrictEqual(lines(scrolling("    repeat(orders.size) { OrderRow(orders[it]) }\n")), [1]);
+  assert.deepStrictEqual(lines(scrolling("    Card { repeat (3) { PlaceholderRow() } }\n")), [1]);
+  // near misses: no verticalScroll, a Row, a LazyColumn, an argument list, or a name that only contains the word
+  assert.deepStrictEqual(lines("Column(modifier = Modifier.padding(16.dp)) {\n    repeat(50) { OrderRow(orders[it]) }\n}\n"), []);
+  assert.deepStrictEqual(lines("Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {\n    repeat(5) { Chip(it) }\n}\n"), []);
+  assert.deepStrictEqual(lines("LazyColumn {\n    item { repeat(50) { OrderRow(orders[it]) } }\n}\n"), []);
+  assert.deepStrictEqual(lines(scrolling("    Button(onClick = { repeat(3) { retry() } }) { Text(\"Retry\") }\n")), []);
+  assert.deepStrictEqual(lines(scrolling("    val repeatCount = 3\n    onRepeat(repeatCount)\n    Text(\"-\".repeat(repeatCount))\n    val rule = \"=\".repeat(20)\n")), []);
+});
+
 test("unvirtualized-list catches a ForEach directly inside a SwiftUI ScrollView (issue #555)", () => {
   const lines = (src) => scanSource(src, "Feed.swift").filter((f) => f.rule === "unvirtualized-list").map((f) => f.line);
   const row = "ForEach(items) { item in\n    Row(item: item)\n  }\n";
