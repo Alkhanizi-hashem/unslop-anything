@@ -10771,6 +10771,36 @@ test("welcome-back skips a greeting in Kotlin println and Dart log() (issue #640
   assert.deepStrictEqual(lines("log('Welcome back, $name');\nText('Welcome back, $name');\n", "home.dart"), [2]);
 });
 
+test("welcome-back skips a greeting shown as a sample inside <code> or <pre> (issue #981)", () => {
+  const lines = (src, file = "Docs.tsx") => scanSource(src, file, { kind: "web" })
+    .filter((f) => f.rule === "welcome-back").map((f) => f.line);
+  assert.deepStrictEqual(lines([
+    "export function Docs({ user }) {",
+    "  return (",
+    "    <article>",
+    "      <p>The greeting rule reports copy like this:</p>",
+    "      <pre><code>{`<h1>Welcome back, {user.name}!</h1>`}</code></pre>",
+    "      <code>Welcome back, Sarah!</code>",
+    "      <h1>Welcome back, {user.name}!</h1>",
+    "    </article>",
+    "  );",
+    "}",
+    "",
+  ].join("\n")), [7]);
+  // A <pre> block spanning lines and an uppercase tag are samples too.
+  assert.deepStrictEqual(lines('<pre class="sample">\n<h1>Welcome back, Sarah!</h1>\n</pre>\n<h1>Welcome back, {name}!</h1>\n'), [4]);
+  assert.deepStrictEqual(lines("<CODE>Welcome back, Sarah!</CODE>\n", "docs.html"), []);
+  // Still reported: a greeting after a closed </code> on the same line, an
+  // element that follows a code block, and tags that only start with "code"
+  // or "pre".
+  for (const src of [
+    "<p><code>npm i</code> Welcome back, {name}!</p>\n",
+    "<pre>npm run dev</pre>\n<h1>Welcome back, {name}!</h1>\n",
+    "<preview><h1>Welcome back, {name}!</h1></preview>\n",
+    "<codeblock-header>Welcome back, {name}!</codeblock-header>\n",
+  ]) assert.deepStrictEqual(lines(src).length, 1, src);
+});
+
 test("buzzword-copy skips camelCase identifiers and Supercharger (issue #665)", () => {
   const lines = (src, file) => scanSource(src, file, { kind: "web" })
     .filter((f) => f.rule === "buzzword-copy").map((f) => f.line);

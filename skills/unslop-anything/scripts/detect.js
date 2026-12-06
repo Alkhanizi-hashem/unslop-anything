@@ -1831,6 +1831,23 @@ function insideLogCall(code, index, stack) {
   return open.includes(true);
 }
 
+// Issue #981: copy shown as a sample inside a <code> or <pre> element that is
+// still open at `index` (a docs page or style guide) is not shown as UI copy.
+// Each tag is checked on its own, so a greeting after a closed </code> still
+// counts, and <preview> or <codeblock-header> are not code tags.
+function insideCodeSample(code, index) {
+  const before = code.slice(0, index);
+  return ["code", "pre"].some((tag) => {
+    let opened = -1;
+    let closed = -1;
+    for (const m of before.matchAll(new RegExp(`<(/?)${tag}(?=[\\s>])`, "gi"))) {
+      if (m[1]) closed = m.index;
+      else opened = m.index;
+    }
+    return opened > closed;
+  });
+}
+
 // Index just past the bracket that closes the one at `open`.
 function closeIndex(text, open, regexes = false) {
   const pairs = { "(": ")", "{": "}", "[": "]" };
@@ -5790,6 +5807,7 @@ const rules = [
         if (m[0].includes("<%-") && !/\.ejs$/i.test(file)) continue;
         // A greeting inside a log call is not shown to a returning user (#474).
         if (insideLogCall(code, m.index, stack)) continue;
+        if (insideCodeSample(code, m.index)) continue;
         hits.push(m.index);
       }
       return hits;
